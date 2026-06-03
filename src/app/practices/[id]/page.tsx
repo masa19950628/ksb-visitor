@@ -1,8 +1,54 @@
-import { getPracticeById } from "@/lib/firestore"
+import { getPracticeById, Application, Participant } from "@/lib/firestore"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
 export const dynamic = 'force-dynamic'
+
+type AppWithParticipants = Application & { participants: Participant[] }
+
+function ApplicationCard({
+    app,
+    practiceId,
+    isPublished
+}: {
+    app: AppWithParticipants
+    practiceId: string
+    isPublished: boolean
+}) {
+    return (
+        <div className="glass-panel p-6 rounded-xl relative break-words">
+            <div className="text-white font-bold text-lg mb-2">
+                {app.participants[0]?.name}
+            </div>
+
+            <div className="text-gray-300 text-sm mb-6">
+                参加人数: {app.headcount}名
+            </div>
+
+            {!isPublished ? (
+                <Link
+                    href={`/practices/${practiceId}/edit?name=${encodeURIComponent(
+                        app.participants[0]?.name || ""
+                    )}`}
+                    className="btn btn-secondary w-full text-sm py-2"
+                >
+                    編集・キャンセル
+                </Link>
+            ) : (
+                <div
+                    className={`
+              text-center font-bold text-sm py-2 rounded border
+              ${app.isWinner
+                            ? "text-green-400 bg-green-500/10 border-green-500/30"
+                            : "text-red-400 bg-red-500/10 border-red-500/30"}
+            `}
+                >
+                    {app.isWinner ? "🎉 当選" : "😔 落選"}
+                </div>
+            )}
+        </div>
+    )
+}
 
 export default async function PracticeDetailPage({
     params,
@@ -20,6 +66,9 @@ export default async function PracticeDetailPage({
 
     const applications = practice.applications || []
     const isPublished = practice.status === "PUBLISHED"
+
+    const winners = applications.filter(app => app.isWinner)
+    const losers = applications.filter(app => !app.isWinner)
 
     return (
         <div className="max-w-4xl mx-auto my-8 px-4">
@@ -74,55 +123,56 @@ export default async function PracticeDetailPage({
                 )}
             </div>
 
-            {/* 見出し */}
-            <h2 className="text-lg font-semibold mb-6">
-                {isPublished ? "当選者一覧" : "現在の申し込み一覧"}
-            </h2>
-
-            {/* 申し込みがない場合 */}
-            {applications.filter(app => !isPublished || app.isWinner).length === 0 ? (
-                <div className="glass-panel p-8 text-center rounded-xl">
-                    <p className="text-gray-300">
-                        {isPublished ? "該当する申し込みはありません。" : "まだ申し込みはありません。"}
-                    </p>
-                </div>
+            {!isPublished ? (
+                <>
+                    <h2 className="text-lg font-semibold mb-6">現在の申し込み一覧</h2>
+                    {applications.length === 0 ? (
+                        <div className="glass-panel p-8 text-center rounded-xl">
+                            <p className="text-gray-300">まだ申し込みはありません。</p>
+                        </div>
+                    ) : (
+                        <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                            {applications.map(app => (
+                                <ApplicationCard key={app.id} app={app} practiceId={practice.id} isPublished={false} />
+                            ))}
+                        </div>
+                    )}
+                </>
             ) : (
-                <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                    {applications
-                        .filter(app => !isPublished || app.isWinner)
-                        .map(app => (
-                            <div key={app.id} className="glass-panel p-6 rounded-xl relative break-words">
-                                <div className="text-white font-bold text-lg mb-2">
-                                    {app.participants[0]?.name}
-                                </div>
-
-                                <div className="text-gray-300 text-sm mb-6">
-                                    参加人数: {app.headcount}名
-                                </div>
-
-                                {!isPublished ? (
-                                    <Link
-                                        href={`/practices/${practice.id}/edit?name=${encodeURIComponent(
-                                            app.participants[0]?.name || ""
-                                        )}`}
-                                        className="btn btn-secondary w-full text-sm py-2"
-                                    >
-                                        編集・キャンセル
-                                    </Link>
-                                ) : (
-                                    <div
-                                        className={`
-                  text-center font-bold text-sm py-2 rounded border
-                  ${app.isWinner
-                                                ? "text-green-400 bg-green-500/10 border-green-500/30"
-                                                : "text-red-400 bg-red-500/10 border-red-500/30"}
-                `}
-                                    >
-                                        {app.isWinner ? "🎉 当選" : "😔 落選"}
-                                    </div>
-                                )}
+                <div className="space-y-10">
+                    <div>
+                        <h2 className="text-lg font-semibold text-green-400 mb-6 flex items-center gap-2">
+                            🎉 当選者一覧
+                        </h2>
+                        {winners.length === 0 ? (
+                            <div className="glass-panel p-8 text-center rounded-xl">
+                                <p className="text-gray-300">当選された申し込みはありません。</p>
                             </div>
-                        ))}
+                        ) : (
+                            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                                {winners.map(app => (
+                                    <ApplicationCard key={app.id} app={app} practiceId={practice.id} isPublished={true} />
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div>
+                        <h2 className="text-lg font-semibold text-red-400 mb-6 flex items-center gap-2">
+                            😔 落選者一覧
+                        </h2>
+                        {losers.length === 0 ? (
+                            <div className="glass-panel p-8 text-center rounded-xl">
+                                <p className="text-gray-300">落選された申し込みはありません。</p>
+                            </div>
+                        ) : (
+                            <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+                                {losers.map(app => (
+                                    <ApplicationCard key={app.id} app={app} practiceId={practice.id} isPublished={true} />
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
             )}
         </div>
